@@ -9,7 +9,7 @@ import {
   parseMatrixTransformLayouts,
   parsePhysicalLayoutsFromDts,
   pickBestLayout,
-} from "./zmk-parser.js?v=15";
+} from "./zmk-parser.js?v=16";
 
 const RELEVANT_EXTS = [
   ".keymap",

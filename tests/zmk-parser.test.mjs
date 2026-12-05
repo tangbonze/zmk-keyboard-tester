@@ -436,15 +436,16 @@ test("buildZmkConfigResult exposes every layout variant for the layout switcher"
   });
 
   const ids = result.layouts.map((l) => l.id);
-  assert.ok(result.layouts.length >= 2, `expected >=2 layouts, got ${ids.join(",")}`);
+  assert.ok(result.layouts.length >= 3, `expected >=3 layouts, got ${ids.join(",")}`);
   assert.ok(ids.includes("variant_a"));
   assert.ok(ids.includes("variant_b"));
-  // Layouts that do not match the keymap length must not be offered.
-  assert.ok(!ids.includes("other_count"));
+  // A variant with a different key count is still a real variant (S/M/L boards
+  // share one keymap), so it must stay offerable.
+  assert.ok(ids.includes("other_count"));
 
-  // Every candidate is render-ready and the chosen one is first.
+  // Every candidate is render-ready and the auto-picked one is first.
   for (const l of result.layouts) {
-    assert.equal(l.keys.length, 3);
+    assert.ok(l.keys.length > 0);
     assert.ok(l.widthU > 0 && l.heightU > 0);
     assert.equal(typeof l.name, "string");
   }

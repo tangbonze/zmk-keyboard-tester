@@ -1175,13 +1175,14 @@ export async function buildZmkConfigResult({
     bindings: lyr.bindings,
   }));
 
-  // Every layout variant that fits this keymap, so the UI can offer a switcher.
-  // The auto-picked one goes first and stays the default selection.
+  // Every layout variant this keyboard defines, so the UI can offer a switcher.
+  // Variants may legitimately have fewer keys than the keymap (e.g. an S/M/L
+  // keyboard built with the same keymap), so they are NOT filtered by key count.
   const chosenLayout = normalizeLayoutBounds(resolvedLayout);
   const layoutCandidates = [];
   const seenLayoutIds = new Set();
   const addCandidate = (candidate) => {
-    if (!candidate || !Array.isArray(candidate.keys) || candidate.keys.length !== targetKeyCount) {
+    if (!candidate || !Array.isArray(candidate.keys) || candidate.keys.length === 0) {
       return;
     }
     const id = candidate.id || `${candidate.source || "layout"}:${candidate.name || ""}`;
@@ -1192,7 +1193,11 @@ export async function buildZmkConfigResult({
   addCandidate(resolvedLayout);
   localLayouts.forEach(addCandidate);
   externalLayouts.forEach(addCandidate);
-  localTransforms.forEach(addCandidate);
+  // A matrix transform has no real geometry (it is generated from RC), so it is
+  // only surfaced when there is no physical layout to show at all.
+  if (layoutCandidates.length <= 1) {
+    localTransforms.forEach(addCandidate);
+  }
 
   return {
     repoLabel,

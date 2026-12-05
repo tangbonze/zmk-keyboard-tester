@@ -2,8 +2,8 @@
  * ZMK Keyboard Tester - Main Application Controller & Interactive Renderer.
  */
 
-import { loadZmkFromFileList, loadZmkFromGitHub, loadZmkFromRawText } from "./github-loader.js?v=15";
-import { formatMessage } from "./i18n.js?v=15";
+import { loadZmkFromFileList, loadZmkFromGitHub, loadZmkFromRawText } from "./github-loader.js?v=16";
+import { formatMessage } from "./i18n.js?v=16";
 import { KeyboardController } from "./keyboard-lock.js?v=14";
 import { TESTER_MODE, WebHidMatrixClient } from "./matrix-hid.js?v=14";
 import { SoundBeeper } from "./sound.js?v=14";
@@ -325,7 +325,7 @@ function handleKeyEvent(ev) {
       }
     }
 
-    const prevTestedCount = appState.testedPhysicalKeys.size;
+    const prevTestedCount = testedCountFor();
 
     // Track matches for this physical code so keyUp cleans up cleanly
     appState.heldCodeMatches.set(codeKey, matches);
@@ -337,10 +337,9 @@ function handleKeyEvent(ev) {
     }
 
     if (!ev.isRepeat) {
+      const total = activeKeyTotal();
       const justFinishedAll =
-        appState.config.keyCount > 0 &&
-        prevTestedCount < appState.config.keyCount &&
-        appState.testedPhysicalKeys.size === appState.config.keyCount;
+        total > 0 && prevTestedCount < total && testedCountFor(total) === total;
       if (justFinishedAll) {
         soundBeeper.beepCompleted();
       } else {
@@ -474,13 +473,26 @@ function updateKeyVisualStates() {
   }
 }
 
+/** Key count of the layout currently on screen (variants can be smaller than the keymap). */
+function activeKeyTotal() {
+  return appState.config?.layout?.keys?.length || appState.config?.keyCount || 0;
+}
+
+function testedCountFor(total = activeKeyTotal()) {
+  let n = 0;
+  for (const idx of appState.testedPhysicalKeys) {
+    if (idx < total) n++;
+  }
+  return n;
+}
+
 function updateCoverageMeta() {
   if (!appState.config) {
     els.metaCoverage.textContent = t("metaCoverage", { tested: 0, total: 0, pct: 0 });
     return;
   }
-  const total = appState.config.keyCount;
-  const tested = appState.testedPhysicalKeys.size;
+  const total = activeKeyTotal();
+  const tested = testedCountFor(total);
   const pct = total > 0 ? Math.round((tested / total) * 100) : 0;
   els.metaCoverage.textContent = t("metaCoverage", { tested, total, pct });
 }
@@ -732,6 +744,7 @@ function applyLayoutChoice(layoutId) {
   });
   renderKeyboard();
   updateKeyVisualStates();
+  updateCoverageMeta();
   renderInspector(appState.selectedKeyIdx, appState.lastKeyEvent);
 }
 
@@ -796,12 +809,15 @@ function applyLoadedConfig(cfg, sourceUrl = null) {
   if (layoutChoices.length > 0) {
     els.layoutSelectWrap.classList.remove("hidden");
     els.layoutSelect.innerHTML = layoutChoices
-      .map(
-        (l) =>
-          `<option value="${escapeHtml(String(l.id))}"${
-            l.id === cfg.layout?.id ? " selected" : ""
-          }>${escapeHtml(l.name || l.id)}${l.source ? ` · ${escapeHtml(l.source)}` : ""}</option>`
-      )
+      .map((l) => {
+        const label = t("layoutOptionLabel", {
+          name: l.name || l.id,
+          keys: Array.isArray(l.keys) ? l.keys.length : 0,
+        });
+        return `<option value="${escapeHtml(String(l.id))}"${
+          l.id === cfg.layout?.id ? " selected" : ""
+        } title="${escapeHtml(l.source || "")}">${escapeHtml(label)}</option>`;
+      })
       .join("");
     els.layoutSelect.disabled = layoutChoices.length <= 1;
     els.layoutSelect.title = layoutChoices.length <= 1 ? t("layoutSelectSingle") : "";
@@ -905,15 +921,14 @@ function handleHidMatrixEvent(ev) {
   const codeText = hasRc ? `Row:${keyMeta.row} Col:${keyMeta.col} (${sideLabel})` : `Pos:${ev.position} (${sideLabel})`;
 
   if (ev.pressed) {
-    const prevTestedCount = appState.testedPhysicalKeys.size;
+    const prevTestedCount = testedCountFor();
     if (isMatched) {
       appState.activeKeyVisuals.set(targetIdx, "primary");
       appState.testedPhysicalKeys.add(targetIdx);
       appState.selectedKeyIdx = targetIdx;
+      const total = activeKeyTotal();
       const justFinishedAll =
-        appState.config.keyCount > 0 &&
-        prevTestedCount < appState.config.keyCount &&
-        appState.testedPhysicalKeys.size === appState.config.keyCount;
+        total > 0 && prevTestedCount < total && testedCountFor(total) === total;
       if (justFinishedAll) {
         soundBeeper.beepCompleted();
       } else {

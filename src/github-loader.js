@@ -9,7 +9,7 @@ import {
   parseMatrixTransformLayouts,
   parsePhysicalLayoutsFromDts,
   pickBestLayout,
-} from "./zmk-parser.js?v=13";
+} from "./zmk-parser.js?v=15";
 
 const RELEVANT_EXTS = [
   ".keymap",
@@ -235,10 +235,16 @@ async function fetchUpstreamAndModuleLayouts({
             modTransforms.push(...parseMatrixTransformLayouts(txt));
           }
         }
-        const matched =
-          pickBestLayout(modLayouts, targetKeyCount, chosenLayoutId) ||
-          pickBestLayout(modTransforms, targetKeyCount, chosenTransformId);
-        if (matched) return matched;
+        const modTransform = pickBestLayout(modTransforms, targetKeyCount, chosenTransformId) || null;
+        const matched = pickBestLayout(modLayouts, targetKeyCount, chosenLayoutId) || modTransform;
+        if (matched) {
+          return {
+            layout: matched,
+            layouts: [...modLayouts, ...modTransforms].filter(
+              (l) => l && Array.isArray(l.keys) && l.keys.length === targetKeyCount
+            ),
+          };
+        }
       }
     } catch {
       // Ignore individual module fetch failures and continue to upstream ZMK
@@ -304,11 +310,15 @@ async function fetchUpstreamAndModuleLayouts({
     upstreamTransforms.push(...parseMatrixTransformLayouts(txt));
   }
 
-  return (
-    pickBestLayout(upstreamLayouts, targetKeyCount, chosenLayoutId) ||
-    pickBestLayout(upstreamTransforms, targetKeyCount, chosenTransformId) ||
-    null
-  );
+  return {
+    layout:
+      pickBestLayout(upstreamLayouts, targetKeyCount, chosenLayoutId) ||
+      pickBestLayout(upstreamTransforms, targetKeyCount, chosenTransformId) ||
+      null,
+    layouts: [...upstreamLayouts, ...upstreamTransforms].filter(
+      (l) => l && Array.isArray(l.keys) && l.keys.length === targetKeyCount
+    ),
+  };
 }
 
 /**

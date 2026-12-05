@@ -513,7 +513,8 @@ body {
 }
 
 .branch-select-wrap,
-.keymap-select-wrap {
+.keymap-select-wrap,
+.layout-select-wrap {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -522,10 +523,22 @@ body {
 }
 
 .branch-select-wrap select,
-.keymap-select-wrap select {
+.keymap-select-wrap select,
+.layout-select-wrap select {
   padding: 4px 8px;
   font-size: 12px;
   max-width: 200px;
+}
+
+/* Layout names carry the source suffix, so give them a bit more room */
+.layout-select-wrap select {
+  max-width: 280px;
+}
+
+.layout-select-wrap select:disabled,
+.keymap-select-wrap select:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .advanced-panel {

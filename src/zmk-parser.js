@@ -647,6 +647,15 @@ export function parsePhysicalLayoutsFromDts(text) {
     const closeIdx = findMatchingBrace(cleaned, openIdx);
     const body = cleaned.slice(openIdx + 1, closeIdx);
 
+    // A wrapper node such as `layouts { ... }` contains several layouts; treat
+    // it as a container and keep scanning inside instead of emitting a single
+    // bogus entry named after the wrapper.
+    const compatibleHits = (body.match(/compatible\s*=\s*"zmk,physical-layout"/g) || []).length;
+    if (compatibleHits > 1) {
+      pos = openIdx + 1;
+      continue;
+    }
+
     if (body.includes('compatible = "zmk,physical-layout"') || body.includes("key_physical_attrs")) {
       const km = body.match(/\bkeys\s*=([\s\S]*?);/);
       if (km) {
@@ -1129,10 +1138,11 @@ export async function buildZmkConfigResult({
   }
 
   let resolvedLayout = pickBestLayout(localLayouts, targetKeyCount, chosenLayoutId);
+  let externalLayouts = [];
 
   // Stage 2 & 3: External west.yml modules & upstream zmkfirmware/zmk
   if (!resolvedLayout && fetchExternalLayouts) {
-    resolvedLayout = await fetchExternalLayouts({
+    const external = await fetchExternalLayouts({
       shieldCandidates,
       includes: keymapData.includes,
       targetKeyCount,
@@ -1140,6 +1150,12 @@ export async function buildZmkConfigResult({
       chosenTransformId,
       westRepos,
     });
+    if (external && Object.prototype.hasOwnProperty.call(external, "layout")) {
+      resolvedLayout = external.layout;
+      externalLayouts = Array.isArray(external.layouts) ? external.layouts : [];
+    } else {
+      resolvedLayout = external || null;
+    }
   }
 
   // Stage 4: Local matrix-transform fallback
@@ -1159,6 +1175,25 @@ export async function buildZmkConfigResult({
     bindings: lyr.bindings,
   }));
 
+  // Every layout variant that fits this keymap, so the UI can offer a switcher.
+  // The auto-picked one goes first and stays the default selection.
+  const chosenLayout = normalizeLayoutBounds(resolvedLayout);
+  const layoutCandidates = [];
+  const seenLayoutIds = new Set();
+  const addCandidate = (candidate) => {
+    if (!candidate || !Array.isArray(candidate.keys) || candidate.keys.length !== targetKeyCount) {
+      return;
+    }
+    const id = candidate.id || `${candidate.source || "layout"}:${candidate.name || ""}`;
+    if (seenLayoutIds.has(id)) return;
+    seenLayoutIds.add(id);
+    layoutCandidates.push({ ...normalizeLayoutBounds(candidate), id });
+  };
+  addCandidate(resolvedLayout);
+  localLayouts.forEach(addCandidate);
+  externalLayouts.forEach(addCandidate);
+  localTransforms.forEach(addCandidate);
+
   return {
     repoLabel,
     keymapPath: chosenKeymap,
@@ -1166,7 +1201,8 @@ export async function buildZmkConfigResult({
     shields: shieldCandidates,
     keyCount: targetKeyCount,
     combos: keymapData.combos,
-    layout: normalizeLayoutBounds(resolvedLayout),
+    layout: chosenLayout,
+    layouts: layoutCandidates,
     layers: cleanLayers,
   };
 }

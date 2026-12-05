@@ -2,8 +2,8 @@
  * ZMK Keyboard Tester - Main Application Controller & Interactive Renderer.
  */
 
-import { loadZmkFromFileList, loadZmkFromGitHub, loadZmkFromRawText } from "./github-loader.js?v=14";
-import { formatMessage } from "./i18n.js?v=14";
+import { loadZmkFromFileList, loadZmkFromGitHub, loadZmkFromRawText } from "./github-loader.js?v=15";
+import { formatMessage } from "./i18n.js?v=15";
 import { KeyboardController } from "./keyboard-lock.js?v=14";
 import { TESTER_MODE, WebHidMatrixClient } from "./matrix-hid.js?v=14";
 import { SoundBeeper } from "./sound.js?v=14";
@@ -196,6 +196,8 @@ const els = {
   branchSelectWrap: document.getElementById("branchSelectWrap"),
   keymapSelect: document.getElementById("keymapSelect"),
   keymapSelectWrap: document.getElementById("keymapSelectWrap"),
+  layoutSelect: document.getElementById("layoutSelect"),
+  layoutSelectWrap: document.getElementById("layoutSelectWrap"),
   statusBanner: document.getElementById("statusBanner"),
   interceptToggle: document.getElementById("interceptToggle"),
   fullscreenLockBtn: document.getElementById("fullscreenLockBtn"),
@@ -711,6 +713,28 @@ function applyLanguage(lang) {
   }
 }
 
+/**
+ * Switch the displayed physical layout without reloading the config. Key
+ * positions do not change (all candidates share the same key count), so the
+ * test progress survives the switch.
+ */
+function applyLayoutChoice(layoutId) {
+  const cfg = appState.config;
+  if (!cfg || !Array.isArray(cfg.layouts)) return;
+
+  const next = cfg.layouts.find((l) => String(l.id) === String(layoutId));
+  if (!next) return;
+
+  cfg.layout = next;
+  els.metaLayout.textContent = t("metaLayoutPrefix", {
+    name: next.name,
+    source: next.source,
+  });
+  renderKeyboard();
+  updateKeyVisualStates();
+  renderInspector(appState.selectedKeyIdx, appState.lastKeyEvent);
+}
+
 function applyLoadedConfig(cfg, sourceUrl = null) {
   appState.config = cfg;
   appState.activeLayerIndex = 0;
@@ -744,8 +768,9 @@ function applyLoadedConfig(cfg, sourceUrl = null) {
     els.branchSelectWrap.classList.add("hidden");
   }
 
-  // Populate keymap selector if multiple .keymap files exist in repo
-  if (cfg.availableKeymaps && cfg.availableKeymaps.length > 1) {
+  // Keymap selector: keep the control visible even with a single keymap so it
+  // never looks like the feature disappeared.
+  if (cfg.availableKeymaps && cfg.availableKeymaps.length > 0) {
     els.keymapSelectWrap.classList.remove("hidden");
     els.keymapSelect.innerHTML = cfg.availableKeymaps
       .map(
@@ -755,8 +780,33 @@ function applyLoadedConfig(cfg, sourceUrl = null) {
           )}</option>`
       )
       .join("");
+    els.keymapSelect.disabled = cfg.availableKeymaps.length <= 1;
+    els.keymapSelect.title = cfg.availableKeymaps.length <= 1 ? t("keymapSelectSingle") : "";
   } else {
     els.keymapSelectWrap.classList.add("hidden");
+  }
+
+  // Populate layout selector with every variant that fits this keymap
+  const layoutChoices = Array.isArray(cfg.layouts) && cfg.layouts.length
+    ? cfg.layouts
+    : cfg.layout
+    ? [{ ...cfg.layout, id: cfg.layout.id || "__layout__" }]
+    : [];
+
+  if (layoutChoices.length > 0) {
+    els.layoutSelectWrap.classList.remove("hidden");
+    els.layoutSelect.innerHTML = layoutChoices
+      .map(
+        (l) =>
+          `<option value="${escapeHtml(String(l.id))}"${
+            l.id === cfg.layout?.id ? " selected" : ""
+          }>${escapeHtml(l.name || l.id)}${l.source ? ` · ${escapeHtml(l.source)}` : ""}</option>`
+      )
+      .join("");
+    els.layoutSelect.disabled = layoutChoices.length <= 1;
+    els.layoutSelect.title = layoutChoices.length <= 1 ? t("layoutSelectSingle") : "";
+  } else {
+    els.layoutSelectWrap.classList.add("hidden");
   }
 
   renderKeyboard();
@@ -989,6 +1039,11 @@ function init() {
       : els.branchSelect.value || null;
     loadFromUrlInput(els.keymapSelect.value, activeBranch);
     els.keymapSelect.blur();
+  });
+
+  els.layoutSelect.addEventListener("change", () => {
+    applyLayoutChoice(els.layoutSelect.value);
+    els.layoutSelect.blur();
   });
 
   // Advanced panel toggle

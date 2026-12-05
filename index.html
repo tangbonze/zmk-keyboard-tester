@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZMK KeyTester — 在线 ZMK 键盘测试器</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body>
   <div class="app-shell">
@@ -107,6 +107,10 @@
           <div id="keymapSelectWrap" class="keymap-select-wrap hidden">
             <span data-i18n="keymapSelectLabel">Keymap:</span>
             <select id="keymapSelect" class="select-input"></select>
+          </div>
+          <div id="layoutSelectWrap" class="layout-select-wrap hidden">
+            <span data-i18n="layoutSelectLabel">布局:</span>
+            <select id="layoutSelect" class="select-input"></select>
           </div>
         </div>
       </div>
@@ -227,6 +231,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/app.js?v=14"></script>
+  <script type="module" src="./src/app.js?v=15"></script>
 </body>
 </html>

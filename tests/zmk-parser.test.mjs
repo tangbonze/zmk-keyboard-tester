@@ -387,3 +387,97 @@ test("loadZmkFromRawText gracefully falls back offline without crashing", async 
     globalThis.fetch = origFetch;
   }
 });
+
+test("buildZmkConfigResult exposes every layout variant for the layout switcher", async () => {
+  const keymap = `
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/keys.h>
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer { bindings = <&kp A &kp B &kp C>; };
+    };
+};
+`;
+  const twoLayoutsDtsi = `
+/ {
+    variant_a: variant_a {
+        compatible = "zmk,physical-layout";
+        display-name = "Wide";
+        keys
+            = <&key_physical_attrs 100 100   0   0    0   0   0>
+            , <&key_physical_attrs 100 100 100   0    0   0   0>
+            , <&key_physical_attrs 100 100 200   0    0   0   0>;
+    };
+    variant_b: variant_b {
+        compatible = "zmk,physical-layout";
+        display-name = "Narrow";
+        keys
+            = <&key_physical_attrs 100 100   0   0    0   0   0>
+            , <&key_physical_attrs 100 100  50   0    0   0   0>
+            , <&key_physical_attrs 100 100 100   0    0   0   0>;
+    };
+    other_count: other_count {
+        compatible = "zmk,physical-layout";
+        display-name = "Wrong count";
+        keys
+            = <&key_physical_attrs 100 100 0 0 0 0 0>
+            , <&key_physical_attrs 100 100 100 0 0 0 0>;
+    };
+};
+`;
+
+  const result = await buildZmkConfigResult({
+    files: {
+      "config/test.keymap": keymap,
+      "config/boards/shields/test/test.dtsi": twoLayoutsDtsi,
+    },
+    repoLabel: "demo/test",
+  });
+
+  const ids = result.layouts.map((l) => l.id);
+  assert.ok(result.layouts.length >= 2, `expected >=2 layouts, got ${ids.join(",")}`);
+  assert.ok(ids.includes("variant_a"));
+  assert.ok(ids.includes("variant_b"));
+  // Layouts that do not match the keymap length must not be offered.
+  assert.ok(!ids.includes("other_count"));
+
+  // Every candidate is render-ready and the chosen one is first.
+  for (const l of result.layouts) {
+    assert.equal(l.keys.length, 3);
+    assert.ok(l.widthU > 0 && l.heightU > 0);
+    assert.equal(typeof l.name, "string");
+  }
+  assert.equal(result.layouts[0].id, result.layout.id);
+  assert.equal(result.layout.id, result.layouts[0].id);
+});
+
+test("parsePhysicalLayoutsFromDts unwraps a layouts { } container node", () => {
+  const dts = `
+/ {
+    layouts {
+        alpha: alpha {
+            compatible = "zmk,physical-layout";
+            display-name = "Alpha";
+            keys
+                = <&key_physical_attrs 100 100 0 0 0 0 0>
+                , <&key_physical_attrs 100 100 100 0 0 0 0>;
+        };
+        beta: beta {
+            compatible = "zmk,physical-layout";
+            display-name = "Beta";
+            keys
+                = <&key_physical_attrs 100 100 0 0 0 0 0>
+                , <&key_physical_attrs 100 100 50 0 0 0 0>;
+        };
+    };
+};
+`;
+  const out = parsePhysicalLayoutsFromDts(dts);
+  assert.deepEqual(
+    out.map((l) => l.id).sort(),
+    ["alpha", "beta"],
+    "wrapper node must not be reported as a layout"
+  );
+  assert.deepEqual(out.map((l) => l.name).sort(), ["Alpha", "Beta"]);
+});
